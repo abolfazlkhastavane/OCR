@@ -1,29 +1,82 @@
+
 name: Build desktop apps
+
 on: [push, workflow_dispatch]
+
+permissions:
+  contents: write
+
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-22.04]
+
     runs-on: ${{ matrix.os }}
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
-        with: { python-version: "3.11" }
+        with:
+          python-version: "3.11"
+
       - run: pip install ketab-ocr==1.8.1 pymupdf PySide6 numpy python-docx pyinstaller
+
       - run: python fetch_models.py
         working-directory: desktop
+
       - run: >
           pyinstaller --noconfirm --windowed --name KetabStudio
           --collect-all ketab_ocr --collect-all onnxruntime --collect-all pymupdf
           --collect-all pypdfium2 --collect-all pypdfium2_raw --collect-all docx
-          --add-data models:models ketab_studio.py
+          --add-data "models:models" ketab_studio.py
         working-directory: desktop
+
       - if: runner.os == 'Linux'
         run: tar -czf KetabStudio-linux.tar.gz KetabStudio
         working-directory: desktop/dist
+
       - uses: actions/upload-artifact@v4
         with:
           name: KetabStudio-${{ runner.os }}
           path: ${{ runner.os == 'Windows' && 'desktop/dist/KetabStudio' || 'desktop/dist/KetabStudio-linux.tar.gz' }}
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: KetabStudio-Windows
+          path: release-assets/windows
+
+      - name: Download Linux artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: KetabStudio-Linux
+          path: release-assets/linux
+
+      - name: Package Windows build
+        run: |
+          cd release-assets/windows
+          zip -r ../KetabStudio-Windows.zip .
+
+      - name: Prepare Linux release
+        run: |
+          cp release-assets/linux/KetabStudio-linux.tar.gz release-assets/
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: KetabStudio v0.1.${{ github.run_number }}
+          generate_release_notes: true
+          files: |
+            release-assets/KetabStudio-Windows.zip
+            release-assets/KetabStudio-linux.tar.gz
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
