@@ -1,0 +1,29 @@
+name: Build desktop apps
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install ketab-ocr==1.8.1 pymupdf PySide6 numpy python-docx pyinstaller
+      - run: python fetch_models.py
+        working-directory: desktop
+      - run: >
+          pyinstaller --noconfirm --windowed --name KetabStudio
+          --collect-all ketab_ocr --collect-all onnxruntime --collect-all pymupdf
+          --collect-all pypdfium2 --collect-all pypdfium2_raw --collect-all docx
+          --add-data models:models ketab_studio.py
+        working-directory: desktop
+      - if: runner.os == 'Linux'
+        run: tar -czf KetabStudio-linux.tar.gz KetabStudio
+        working-directory: desktop/dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KetabStudio-${{ runner.os }}
+          path: ${{ runner.os == 'Windows' && 'desktop/dist/KetabStudio' || 'desktop/dist/KetabStudio-linux.tar.gz' }}
