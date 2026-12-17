@@ -1,0 +1,88 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#0d1017;--card:#171d28;--line:#2a3342;--fg:#e8ecf3;--a:#7c6cff}
+.light{--bg:#f2f4f9;--card:#fff;--line:#d8dee9;--fg:#1c2433}
+*{box-sizing:border-box;margin:0;font-family:system-ui}
+body{background:var(--bg);color:var(--fg);height:100vh;display:flex;flex-direction:column}
+header,nav,.row{display:flex;gap:8px;align-items:center}
+header{padding:12px}header b{flex:1;font-size:20px;color:var(--a);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+button,input,select{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:11px;font-size:14px}
+.go{background:linear-gradient(90deg,#7c6cff,#00c2a8);color:#fff;border:0;font-weight:700}
+main{flex:1;overflow:auto;padding:0 12px}
+section{display:none;flex-direction:column;gap:10px;min-height:100%}section.on{display:flex}
+.card{background:var(--card);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px}
+#wrap{position:relative;align-self:center;max-width:100%}#img{display:block;max-width:100%;max-height:62vh}
+svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+textarea{flex:1;min-height:50vh;background:var(--card);color:var(--fg);border:0;border-radius:16px;padding:14px;font-size:17px;line-height:2}
+.row>*{flex:1;min-width:0}progress{width:100%;height:6px;accent-color:var(--a)}
+nav{padding:8px}nav button{flex:1}nav .on{background:var(--a);color:#fff}
+</style>
+<header><b id="title">◆ Ketab Studio</b><button onclick="document.body.classList.toggle('light')">◐</button><button onclick="Android.pick()">Open</button></header>
+<progress id="bar" value="0"></progress><small id="msg" style="padding:4px 14px">Open a PDF or image. Everything stays on your phone.</small>
+<main>
+<section id="s0" class="on">
+ <div id="wrap"><img id="img"><svg id="svg" viewBox="0 0 1 1" preserveAspectRatio="none"></svg></div>
+ <div class="row"><button onclick="go(n-1)">◀</button><span id="num" style="text-align:center">–</span><button onclick="go(n+1)">▶</button></div>
+ <input type="range" id="slide" min="0" max="0" value="0" oninput="go(+this.value)">
+ <div class="row"><button onclick="auto()">Auto margins</button><button onclick="boxes=def();draw()">Reset lines</button></div>
+</section>
+<section id="s1"><div class="card">
+ <label>Columns <select id="mode"><option value="0">Engine auto layout</option><option value="1">Two columns: auto gutter</option><option value="2" selected>Two columns: manual lines</option></select></label>
+ <label><input type="checkbox" id="ltr"> Left column first</label>
+ <label><input type="checkbox" id="enhance"> Enhance scan (clean + deskew)</label>
+ <label><input type="checkbox" id="skip"> Skip finished pages</label>
+ <label><input type="checkbox" id="show" checked onchange="draw()"> Show reading order</label>
+ <div class="row">From <input type="number" id="first"> to <input type="number" id="last"></div>
+</div></section>
+<section id="s2">
+ <div class="row"><input id="find" placeholder="Find"><input id="rep" placeholder="Replace with"><button onclick="replaceAll()">Replace all</button></div>
+ <textarea id="out" dir="auto" onchange="edit()"></textarea>
+ <div class="row"><button onclick="navigator.clipboard.writeText(out.value)">Copy</button><button onclick="save('txt')">TXT</button><button onclick="save('docx')">Word</button><button onclick="save('html')">Web</button></div>
+</section>
+</main>
+<div class="row" style="padding:0 12px"><button class="go" onclick="start()">▶ Start OCR</button><button style="flex:0 0 90px" onclick="Android.cancel()">Stop</button></div>
+<nav><button class="on" onclick="tab(0,this)">Pages</button><button onclick="tab(1,this)">Settings</button><button onclick="tab(2,this)">Text</button></nav>
+<script>
+const $=id=>document.getElementById(id),def=()=>[0,1].map(()=>({l:.06,r:.94,t:.06,b:.94,m:.5}))
+let n=0,total=0,key='',boxes=def(),done={},drag=null,edited=null
+const img=$('img'),svg=$('svg'),out=$('out')
+function tab(i,el){document.querySelectorAll('section').forEach((s,k)=>s.classList.toggle('on',k==i));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b==el))}
+function opened(name,count,k){key=k;total=count;let s={};try{s=JSON.parse(localStorage.getItem(k))||{}}catch(e){}
+ done=s.done||{};boxes=s.boxes||def();edited=s.edited??null
+ $('title').textContent=name;$('slide').max=count-1;$('first').value=1;$('last').value=count
+ const d=Object.keys(done).length;$('skip').checked=d>0&&d<count;go(0);text()}
+function go(i){if(!total)return;n=Math.max(0,Math.min(total-1,i));img.src='/page/'+n+'?'+encodeURIComponent(key);$('slide').value=n
+ $('num').textContent=`Page ${n+1} / ${total} · ${n%2?'even':'odd'} lines`;draw()}
+function line(x1,y1,x2,y2,c){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="3" vector-effect="non-scaling-stroke"/>`}
+function draw(){if(!total)return;const b=boxes[n%2],g='#00c2a8'
+ let h=$('show').checked?(done[n]?.marks||[]).map((m,i)=>`<rect x="${m[0]}" y="${m[1]}" width="${m[2]-m[0]}" height="${m[3]-m[1]}" fill="#ffc400" opacity=".25"/><text x="${m[2]}" y="${m[3]}" font-size=".016" fill="#0057d8">${i+1}</text>`).join(''):''
+ h+=line(b.l,0,b.l,1,g)+line(b.r,0,b.r,1,g)+line(0,b.t,1,b.t,g)+line(0,b.b,1,b.b,g)+line(b.m,b.t,b.m,b.b,'#ff4d6d');svg.innerHTML=h}
+const at=e=>{const r=svg.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,r]}
+svg.onpointerdown=e=>{if(!total)return;const[x,y,r]=at(e),b=boxes[n%2]
+ const d=Object.keys(b).map(k=>[k,'tb'.includes(k)?Math.abs(y-b[k])*r.height:Math.abs(x-b[k])*r.width]).sort((a,c)=>a[1]-c[1])[0]
+ if(d[1]<32){drag=d[0];svg.setPointerCapture(e.pointerId)}}
+svg.onpointermove=e=>{if(!drag)return;const[x,y]=at(e),b=boxes[n%2]
+ const[lo,hi]={l:[0,b.m-.02],m:[b.l+.02,b.r-.02],r:[b.m+.02,1],t:[0,b.b-.02],b:[b.t+.02,1]}[drag]
+ b[drag]=Math.max(lo,Math.min(hi,'tb'.includes(drag)?y:x));draw()}
+svg.onpointerup=svg.onpointercancel=()=>{drag=null;keep()}
+function auto(){if(!img.naturalWidth)return;const c=document.createElement('canvas'),w=c.width=300,h=c.height=Math.round(300*img.naturalHeight/img.naturalWidth)
+ const x=c.getContext('2d');x.drawImage(img,0,0,w,h);const p=x.getImageData(0,0,w,h).data,X=Array(w).fill(0),Y=Array(h).fill(0)
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(p[(j*w+i)*4]<150){X[i]++;Y[j]++}
+ const span=(a,len)=>{const s=a.findIndex(v=>v>len*.01),e=a.length-1-[...a].reverse().findIndex(v=>v>len*.01);return s<0?[.06,.94]:[Math.max(s/a.length-.01,0),Math.min(e/a.length+.01,1)]}
+ const[l,r]=span(X,h),[t,b]=span(Y,w);boxes[n%2]={l,r,t,b,m:(l+r)/2};draw();keep()}
+function keep(){if(!key)return;try{localStorage.setItem(key,JSON.stringify({done,boxes,edited}))}catch(e){status('Storage is full, progress not saved')}}
+function text(){out.value=edited??Object.keys(done).sort((a,b)=>a-b).map(i=>`--- Page ${+i+1} ---\n${done[i].text}\n`).join('\n')}
+function edit(){edited=out.value;keep()}
+function start(){if(!total)return Android.pick();let pages=[]
+ for(let i=Math.max(1,+$('first').value);i<=Math.min(total,+$('last').value);i++)if(!($('skip').checked&&done[i-1]))pages.push(i-1)
+ if(!pages.length)return status('Nothing to do. Check the page range or "Skip finished pages".')
+ if(edited!==null&&!confirm('New OCR replaces your manual text edits. Continue?'))return
+ edited=null;Android.start(JSON.stringify({pages,boxes,mode:+$('mode').value,ltr:$('ltr').checked,enhance:$('enhance').checked}))}
+function result(i,json){done[i]=JSON.parse(json);keep();text();go(i)}
+function status(s,v,max){$('msg').textContent=s;if(max){$('bar').max=max;$('bar').value=v}}
+function finished(err){$('skip').checked=Object.keys(done).length<total;status(err||'Finished')}
+function replaceAll(){const f=$('find').value;if(!f)return;out.value=out.value.split(f).join($('rep').value);edit()}
+function save(t){let s=out.value,name=($('title').textContent.replace(/\.\w+$/,'')||'book')+'.'+t
+ if(t=='html')s='<!doctype html><meta charset="utf-8"><body style="max-width:44em;margin:auto;padding:1em;line-height:2">'+s.split('\n').filter(l=>l.trim()).map(l=>'<p dir="auto">'+l.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</p>').join('')
+ Android.save(name,s)}
+</script>
