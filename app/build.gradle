@@ -1,0 +1,23 @@
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android'; id 'com.chaquo.python' }
+def ks = System.getenv("KEYSTORE_FILE")
+android {
+    namespace 'app.ketab'
+    compileSdk 36
+    defaultConfig {
+        applicationId "app.ketab.studio"   // change before publishing; permanent afterwards
+        minSdk 24; targetSdk 36; versionCode 1; versionName "1.0"
+        ndk { abiFilters "arm64-v8a" }
+    }
+    signingConfigs { if (ks) release {
+        storeFile file(ks); storePassword System.getenv("KEYSTORE_PASSWORD")
+        keyAlias "ketab"; keyPassword System.getenv("KEYSTORE_PASSWORD") } }
+    buildTypes { release { if (ks) signingConfig signingConfigs.release } }
+    androidResources { noCompress 'onnx' }
+    compileOptions { sourceCompatibility 17; targetCompatibility 17 }
+    kotlinOptions { jvmTarget = '17' }
+}
+chaquopy { defaultConfig {
+    version "3.10"
+    pip { install "numpy"; install "opencv-python"; install "pillow"; install "fonttools" }
+} }
+dependencies { implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0' }
